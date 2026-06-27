@@ -28,5 +28,4 @@ tarpaulin-report.html
 
 # SOLANA
 **/test-ledger/
-
-
+**/.anchor/**

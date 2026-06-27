@@ -120,7 +120,7 @@
                 pkgs.stdenv.cc.cc
                 pkgs.libclang.lib
                 pkgs.xz
-                pkgs.python310
+                pkgs.python315
               ] ++ lib.optionals stdenv.isLinux [ udev ];
 
               installPhase = ''
@@ -235,7 +235,7 @@
                   # Wrap cargo-build-sbf to use our platform tools
                   # wrapProgram $out/bin/cargo-build-sbf \
                   #   --set SBF_SDK_PATH "${platform-tools}/bin/platform-tools-sdk/sbf" \
-                  #   --set RUSTC "${platform-tools}/bin/platform-tools-sdk/sbf/dependencies/platform-tools/rust/bin/rustc" 
+                  #   --set RUSTC "${platform-tools}/bin/platform-tools-sdk/sbf/dependencies/platform-tools/rust/bin/rustc"
                   #   # \
                     # --append-flags --no-rustup-override \
                     # --append-flags --skip-tools-install
@@ -274,7 +274,7 @@
                     exec -a "$0" WRAPPED_PROG "$@"
                   EOF
                   sed -i "s|WRAPPED_PROG|''$WRAPPED_PROG|g" $out/bin/cargo-build-sbf
-                  
+
                   chmod +x $out/bin/cargo-build-sbf
                 '';
 
@@ -421,7 +421,7 @@
                 ];
                 buildInputs = [ ]
                   ++ lib.optionals stdenv.isLinux [ pkgs.udev ]
-                  ++ lib.optional stdenv.isDarwin [ pkgs.darwin.apple_sdk.frameworks.CoreFoundation ];
+                  ++ lib.optional stdenv.isDarwin [ /*pkgs.darwin.apple_sdk.frameworks.CoreFoundation*/ ];
               };
 
               # cargoArtifacts = craneLib.buildDepsOnly commonArgs;
@@ -573,7 +573,7 @@
           shellHook = ''
             ${my-utils.binaries.${system}.configure-vscode};
             dotenv
-            mkdir -p "$KEYS_DIR"; mkdir -p "$IDL_DIR" 
+            mkdir -p "$KEYS_DIR"; mkdir -p "$IDL_DIR"
           '';
         };
       }
