@@ -1,23 +1,23 @@
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-25.05";
-    utils.url = "github:numtide/flake-utils";
-    my-utils = { url = "github:nmrshll/nix-utils"; inputs.nixpkgs.follows = "nixpkgs"; inputs.utils.follows = "utils"; };
+    parts.url = "github:hercules-ci/flake-parts";
+    my-nix = { url = "github:nmrshll/my-nix"; inputs.nixpkgs.follows = "nixpkgs"; inputs.fp.follows = "parts"; };
 
     rust-overlay = { url = "github:oxalica/rust-overlay"; inputs.nixpkgs.follows = "nixpkgs"; };
     crane = { url = "github:ipetkov/crane"; };
   };
 
   # largely forked from https://github.com/arijoon/solana-nix
-  outputs = { self, nixpkgs, utils, rust-overlay, my-utils, crane, ... }:
-    with builtins; utils.lib.eachDefaultSystem (system:
+  outputs = inputs@{ self, nixpkgs, parts, rust-overlay, crane, ... }:
+    parts.lib.mkFlake { inherit inputs; } ({ ... }: {
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin" ];
+      imports = builtins.attrValues inputs.my-nix.flakeModuleGroups.essentials;
+
+      perSystem = { config, pkgs, lib, system, ... }: with builtins;
       let
         dbg = obj: trace (toJSON obj) obj;
 
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ (import rust-overlay) ];
-        };
         inherit (pkgs) lib stdenv callPackage;
 
         srcs = {
@@ -113,15 +113,15 @@
               # https://github.com/NixOS/nixpkgs/issues/380196#issuecomment-2646189651
               dontCheckForBrokenSymlinks = true;
 
-              nativeBuildInputs = lib.optionals stdenv.isLinux [ autoPatchelfHook ];
+              nativeBuildInputs = lib.optionals stdenv.isLinux [ pkgs.autoPatchelfHook ];
               buildInputs = [
                 pkgs.libedit # Auto patching
                 pkgs.zlib
                 pkgs.stdenv.cc.cc
                 pkgs.libclang.lib
                 pkgs.xz
-                pkgs.python315
-              ] ++ lib.optionals stdenv.isLinux [ udev ];
+                pkgs.python3
+              ] ++ lib.optionals stdenv.isLinux [ pkgs.udev ];
 
               installPhase = ''
                 platformtools=$out/bin/platform-tools-sdk/sbf/dependencies/platform-tools
@@ -358,7 +358,7 @@
                   #   --append-flags --skip-tools-install
                 '';
 
-                passthru.updateScript = nix-update-script { };
+                passthru.updateScript = pkgs.nix-update-script { };
               }
             );
 
@@ -374,7 +374,7 @@
                 rust-nightly = pkgs.rust-bin.nightly."2025-04-21".minimal;
                 rust = pkgs.rust-bin.stable."1.85.0".default;
                 platform-tools = pkgs.callPackage ownPkgs.solana-platform-tools { version = "1.45"; };
-                patches = [ (fetchurl { url = "https://raw.githubusercontent.com/arijoon/solana-nix/87bea8cac979d14c758c24d2b9178c44a6e95b39/patches/anchor-cli/0.31.1.patch"; sha256 = "sha256:0w07q4cszg54pf5511qxy9fmj1ywqbmqszjl1hsb56dq3xrpax87"; }) ];
+                patches = [ (pkgs.fetchurl { url = "https://raw.githubusercontent.com/arijoon/solana-nix/87bea8cac979d14c758c24d2b9178c44a6e95b39/patches/anchor-cli/0.31.1.patch"; sha256 = "sha256:0w07q4cszg54pf5511qxy9fmj1ywqbmqszjl1hsb56dq3xrpax87"; }) ];
               };
               versionDeps = versionsDeps.${version};
 
@@ -421,7 +421,7 @@
                 ];
                 buildInputs = [ ]
                   ++ lib.optionals stdenv.isLinux [ pkgs.udev ]
-                  ++ lib.optional stdenv.isDarwin [ /*pkgs.darwin.apple_sdk.frameworks.CoreFoundation*/ ];
+                  ++ lib.optionals stdenv.isDarwin [ /*pkgs.darwin.apple_sdk.frameworks.CoreFoundation*/ ];
               };
 
               # cargoArtifacts = craneLib.buildDepsOnly commonArgs;
@@ -559,6 +559,7 @@
 
       in
       {
+        pkgs.overlays = [ (import rust-overlay) ];
         packages = crates // { default = crates.new; } // {
           solana-platform-tools = pkgs.callPackage ownPkgs.solana-platform-tools { };
           solana-cli = pkgs.callPackage ownPkgs.solana-cli { };
@@ -567,15 +568,13 @@
           cargo-build-sbf = pkgs.callPackage ownPkgs.cargo-build-sbf { };
         };
         checks = tests;
-        devShells.default = with pkgs; mkShellNoCC {
+        myDevShell = {
+          toolchain = "nixpkgs";
+          overrides.stdenv = pkgs.stdenvNoCC;
           inherit env;
           buildInputs = buildInputs ++ devInputs ++ (attrValues scripts);
-          shellHook = ''
-            ${my-utils.binaries.${system}.configure-vscode};
-            dotenv
-            mkdir -p "$KEYS_DIR"; mkdir -p "$IDL_DIR"
-          '';
+          shellHooks.solana = ''mkdir -p "$KEYS_DIR" "$IDL_DIR"'';
         };
-      }
-    );
+      };
+    });
 }
